@@ -191,18 +191,15 @@ function renderList() {
   const list = $("items");
   list.replaceChildren();
   $("model_repo_form").hidden = view !== "models";
-  $("add_button").hidden = view === "models";
-  $("list_heading").classList.toggle("sr-only", view === "chats");
+  $("add_button").hidden = view !== "chats";
+  $("add_prompt").hidden = view !== "prompts";
+  $("sidebar_heading").hidden = view === "chats";
   if (view === "models") {
     $("list_heading").textContent = "Models";
     renderModelList(list);
     return;
   }
   $("list_heading").textContent = view === "chats" ? "Chats" : "System prompts";
-  const add_label = view === "chats" ? "New chat" : "New prompt";
-  $("add_button").setAttribute("aria-label", add_label);
-  $("add_button").title = add_label;
-  $("add_icon").setAttribute("href", view === "chats" ? "./icons.svg#chat" : "./icons.svg#computer");
   const entries = view === "chats" ? chats : prompts;
   for (const entry of entries) {
     const row = document.createElement("button");
@@ -1065,8 +1062,8 @@ function bindEvents() {
   for (const id of ["folders_button", "prompt_folders"]) {
     $(id).onclick = () => toggleSidebar(!document.querySelector(".workspace").classList.contains("sidebar-open"));
   }
-  $("add_button").onclick = action(async () => {
-    if (view === "chats") return createChat();
+  $("add_button").onclick = action(createChat);
+  $("add_prompt").onclick = action(async () => {
     let number = 1;
     let name;
     do name = "prompt-" + number++ + ".md";

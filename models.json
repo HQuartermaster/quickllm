@@ -29,7 +29,7 @@
     {
       "id": "smollm2",
       "label": "SmolLM2 · 135M",
-      "group": "Testing",
+      "group": "Small Models",
       "repo": "bartowski/SmolLM2-135M-Instruct-GGUF",
       "file": "SmolLM2-135M-Instruct-Q8_0.gguf",
       "bytes": 144811360,
@@ -37,15 +37,45 @@
       "legacy_cache_url": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf"
     },
     {
+      "id": "smollm2-360m",
+      "label": "SmolLM2 · 360M",
+      "group": "Small Models",
+      "repo": "bartowski/SmolLM2-360M-Instruct-GGUF",
+      "revision": "ab928a97ee49f3a015f35194879f68211291d6ca",
+      "file": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+      "bytes": 270590880,
+      "kv_cache": [{ "bytes_per_token": 40960 }]
+    },
+    {
       "id": "qwen-coder",
       "label": "Qwen2.5 Coder · 0.5B",
-      "group": "Testing",
+      "group": "Small Models",
       "repo": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
       "file": "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
       "bytes": 491400064,
       "kv_cache": [{ "bytes_per_token": 12288 }],
       "tools": true,
       "legacy_cache_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"
+    },
+    {
+      "id": "qwen3-0.6b",
+      "label": "Qwen3 · 0.6B",
+      "group": "Small Models",
+      "repo": "bartowski/Qwen_Qwen3-0.6B-GGUF",
+      "revision": "7bcae0bc7b0606f1e948f8cdb31b98a2c10635db",
+      "file": "Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+      "bytes": 484220320,
+      "kv_cache": [{ "bytes_per_token": 114688 }]
+    },
+    {
+      "id": "smollm2-1.7b",
+      "label": "SmolLM2 · 1.7B",
+      "group": "Small Models",
+      "repo": "bartowski/SmolLM2-1.7B-Instruct-GGUF",
+      "revision": "72da00985aa7cb57cd436a6172be99c3bd906d9c",
+      "file": "SmolLM2-1.7B-Instruct-Q4_K_M.gguf",
+      "bytes": 1055609824,
+      "kv_cache": [{ "bytes_per_token": 196608 }]
     }
   ]
 }

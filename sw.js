@@ -6,12 +6,13 @@
     Service worker for offline app assets and the pinned Kiln runtime.
 */
 
-const APP_CACHE = "quickllm-app-v9";
+const APP_CACHE = "quickllm-app-v10";
 const RUNTIME_CACHE = "quickllm-runtime-v1";
 const KILN_URL = "https://erdemozkan.github.io/kiln/0.3.0/kiln-webgpu.js";
 const VENDOR_ASSETS = "./vendor/assets.json";
 const APP_FILES = [
   "./", "./index.html", "./icons.svg", "./css/main.css", "./default.md", "./models.json", "./python.html",
+  "./resources/fire.gif", "./resources/fire.png", "./resources/quickllm.png",
   "./js/app.js", "./js/models.js", "./js/storage.js", "./js/markdown.js", "./js/analytics.js",
   "./js/reply-animation.js", "./js/transcript-scroll.js",
   "./js/tools.js", "./js/python-worker.js", "./js/zip.js", "./wasm/kiln_bridge.wasm",

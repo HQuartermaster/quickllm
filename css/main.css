@@ -11,8 +11,7 @@ button, select { min-height: 33px; font-size: .875rem; }
 button { padding: 4px 10px; color: var(--button-text, inherit); background: var(--button-background, white); border-color: var(--button-border, #888); border-radius: 8px; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--button-hover, #f4f4f4); }
 button:active:not(:disabled), button[aria-pressed="true"], button.row[aria-current="true"] { background: var(--button-active, #ddd); border-color: var(--button-active-border, #777); }
-:where(#chat_view button, #folders_button, #chat_menu button, #settings button, #reply_issue button, #attachment_view button,
-  body:has(#chat_view:not([hidden])) #settings_button) {
+:where(#chat_view button, #add_button, #chat_menu button, #settings button, #reply_issue button, #attachment_view button) {
   --button-text: white;
   --button-background: var(--bluebird);
   --button-border: var(--bluebird);
@@ -31,6 +30,7 @@ h2 { font-size: .95rem; }
 .toolbar { position: relative; border-bottom: 1px solid #777; background: #f4f4f4; padding-block: 4px; display: grid; grid-template-columns: var(--chat-pane-start) minmax(0, 1fr); align-items: center; row-gap: 4px; z-index: 3; }
 .notice:not(.sr-only) { position: absolute; top: calc(100% + 6px); left: 8px; max-width: min(430px, calc(100% - 16px)); padding: 8px 10px; border: 1px solid #888; background: white; font-size: .875rem; overflow-wrap: anywhere; }
 .brand { display: flex; align-items: center; gap: 6px; grid-column: 1; grid-row: 1; padding-inline-start: 10px; font-weight: bold; white-space: nowrap; }
+.brand-fire { display: block; image-rendering: pixelated; }
 .chat-header { grid-column: 2; grid-row: 1; min-width: 0; text-align: center; }
 #chat_title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 8px; }
 .controls { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: flex-end; align-items: center; padding-inline: 10px; gap: 6px; min-width: 0; }
@@ -83,11 +83,13 @@ dd { margin: 0; }
   background: var(--bluebird);
   border-color: var(--bluebird);
 }
-aside { background: #f8f8f8; border-right: 1px solid #888; overflow: auto; }
+#sidebar { display: flex; flex-direction: column; background: #f8f8f8; border-right: 1px solid #888; overflow: auto; }
 .sidebar-heading, .view-heading { min-height: 52px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #b6b6b6; }
-.sidebar-heading { justify-content: space-between; }
-#add_button { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; padding-inline: 6px; }
+.sidebar-heading { flex: none; justify-content: space-between; }
+#add_prompt { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; padding-inline: 6px; }
 #items { margin: 0; padding: 8px 10px; list-style: none; }
+#sidebar:has(#add_button:not([hidden])) #items { flex: 1; overflow: auto; }
+#add_button { display: grid; place-items: center; flex: none; align-self: flex-start; width: 44px; height: 44px; margin: 8px 10px 10px; padding: 0; border-radius: 50%; }
 .row { width: 100%; text-align: left; display: flex; align-items: center; gap: 7px; }
 #items li + li { margin-top: 4px; }
 .row .item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -266,14 +268,13 @@ dialog::backdrop { background: #0003; }
   .controls { width: 100%; gap: 4px; padding-inline: 6px; }
   .model-picker { flex: 1; }
   .controls > button, .controls > .anchor > button { width: 30px; }
-  .brand .icon { display: none; }
   .brand { padding-inline-start: 6px; font-size: .85rem; gap: 4px; }
-  .brand img { width: 96px; height: auto; }
+  .brand-wordmark { width: 80px; height: auto; }
   #folders_button { width: 31px; padding: 0; }
   #download_panel { right: auto; left: 50%; transform: translateX(-50%); width: min(260px, 78vw); }
   .workspace, .workspace.analytics-active { grid-template-columns: var(--rail-width) minmax(0, 1fr); position: relative; }
-  aside { display: none; }
-  .workspace.sidebar-open aside { display: block; position: absolute; z-index: 2; top: 52px; bottom: 0; left: var(--rail-width); width: min(calc(var(--sidebar-width) + 15px), calc(100% - var(--rail-width))); }
-  .workspace.sidebar-open:has(#chat_view:not([hidden])) aside { top: 0; }
+  #sidebar { display: none; }
+  .workspace.sidebar-open #sidebar { display: flex; position: absolute; z-index: 2; top: 52px; bottom: 0; left: var(--rail-width); width: min(calc(var(--sidebar-width) + 15px), calc(100% - var(--rail-width))); }
+  .workspace.sidebar-open:has(#chat_view:not([hidden])) #sidebar { top: 0; }
   #folders_button, #prompt_folders { display: block; }
 }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>QuickLLM</title>
-  <link rel="icon" href="./icons.svg" type="image/svg+xml">
+  <link rel="icon" href="./resources/fire.png" type="image/png">
   <link rel="stylesheet" href="./vendor/katex.min.css">
   <link rel="stylesheet" href="./vendor/highlight.min.css">
   <link rel="stylesheet" href="./css/main.css">
@@ -15,8 +15,11 @@
   <header class="toolbar">
     <div class="brand">
       <button id="folders_button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="false">☰</button>
-      <svg class="icon" aria-hidden="true"><use href="./icons.svg#computer"/></svg>
-      <span><img src="resources/quickllm.png" alt="QuickLLM" height="32"></span>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="./resources/fire.png">
+        <img class="brand-fire" src="./resources/fire.gif" alt="" width="16" height="32">
+      </picture>
+      <img class="brand-wordmark" src="./resources/quickllm.png" alt="QuickLLM" height="32">
     </div>
     <div id="chat_header" class="chat-header"><h1 id="chat_title">New chat</h1></div>
     <div class="controls">
@@ -66,11 +69,11 @@
       <button id="models_button" aria-label="Models" title="Models" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#models"/></svg></button>
     </nav>
     <aside id="sidebar">
-      <div class="sidebar-heading">
+      <div id="sidebar_heading" class="sidebar-heading" hidden>
         <h2 id="list_heading">Chats</h2>
-        <button id="add_button" type="button" aria-label="New chat" title="New chat">
+        <button id="add_prompt" type="button" aria-label="New prompt" title="New prompt" hidden>
           <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"/></svg>
-          <svg class="icon" aria-hidden="true"><use id="add_icon" href="./icons.svg#chat"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="./icons.svg#computer"/></svg>
         </button>
       </div>
       <form id="model_repo_form" hidden>
@@ -86,6 +89,9 @@
         <p id="model_repo_status" class="muted" role="status"></p>
       </form>
       <ul id="items"></ul>
+      <button id="add_button" type="button" aria-label="New chat" title="New chat">
+        <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"/></svg>
+      </button>
     </aside>
     <main>
       <section id="chat_view">

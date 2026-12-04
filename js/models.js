@@ -57,8 +57,7 @@ export async function loadModelCatalog() {
     const model = await response?.json().catch(() => undefined);
     if (model && REPO_NAME.test(model.repo) && model.id === importedModelId(model.repo) &&
         COMMIT.test(model.revision) && GGUF_PATH.test(model.file) && Number.isSafeInteger(model.bytes) &&
-        model.bytes > 0 && typeof model.label === "string" && !ids.has(model.id) &&
-        !catalog.models.some((entry) => entry.repo?.toLowerCase() === model.repo.toLowerCase())) {
+        model.bytes > 0 && typeof model.label === "string" && !ids.has(model.id)) {
       catalog.models.push(model);
       ids.add(model.id);
     }
