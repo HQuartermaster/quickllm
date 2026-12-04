@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>QuickLLM</title>
+  <link rel="icon" href="./icons.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./vendor/katex.min.css">
+  <link rel="stylesheet" href="./vendor/highlight.min.css">
+  <link rel="stylesheet" href="./css/main.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <button id="folders_button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="false">☰</button>
+      <svg class="icon" aria-hidden="true"><use href="./icons.svg#computer"/></svg>
+      <span><img src="resources/quickllm.png" alt="QuickLLM" height="32"></span>
+    </div>
+    <div id="chat_header" class="chat-header"><h1 id="chat_title">New chat</h1></div>
+    <div class="controls">
+      <button id="settings_button" title="Chat settings" aria-label="Chat settings"><svg class="icon" aria-hidden="true"><use href="./icons.svg#settings"/></svg></button>
+      <div class="model-picker">
+        <button id="model" class="model-choice" type="button" role="combobox" aria-label="Chat model" aria-controls="model_options" aria-expanded="false" disabled></button>
+        <div id="model_options" class="popover" role="listbox" aria-label="Chat models" hidden></div>
+      </div>
+      <div class="anchor">
+        <button id="download_button" title="Download model" aria-label="Download model"></button>
+        <section id="download_panel" class="popover" hidden>
+          <div class="panel-heading"><strong>Model download</strong><button id="cancel_download" aria-label="Cancel download" title="Cancel download">×</button></div>
+          <div id="download_file"></div>
+          <progress id="download_progress" aria-label="Download progress"></progress>
+          <div id="download_stats" class="muted"></div>
+        </section>
+      </div>
+      <span id="device" hidden></span>
+      <div class="anchor">
+        <button id="context_button" title="Context usage" aria-label="Context usage"><span class="meter" id="context_meter">0%</span></button>
+        <section id="context_panel" class="popover" hidden>
+          <strong>Context usage</strong>
+          <dl id="context_details"></dl>
+          <div class="context-memory">
+            <strong>Memory map</strong>
+            <form id="memory_budget_form">
+              <label for="memory_budget_input">Available VRAM (GiB)</label>
+              <input id="memory_budget_input" type="number" min="0.1" max="16384" step="any" inputmode="decimal">
+              <button type="submit">Set</button>
+            </form>
+            <p id="memory_usage"></p>
+            <div id="memory_map" class="memory-map" aria-hidden="true"></div>
+            <dl id="memory_legend"></dl>
+            <p id="memory_note" class="muted"></p>
+          </div>
+        </section>
+      </div>
+    </div>
+    <p id="status" class="notice sr-only" role="status">Opening local workspace…</p>
+  </header>
+
+  <div class="workspace">
+    <nav class="rail" aria-label="Workspace views">
+      <button id="chats_button" aria-label="Chats" title="Chats" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="./icons.svg#chat"/></svg></button>
+      <button id="prompts_button" aria-label="System prompts" title="System prompts" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#computer"/></svg></button>
+      <button id="analytics_button" aria-label="Analytics" title="Analytics" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#pie"/></svg></button>
+      <button id="models_button" aria-label="Models" title="Models" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#models"/></svg></button>
+    </nav>
+    <aside id="sidebar">
+      <div class="sidebar-heading">
+        <h2 id="list_heading">Chats</h2>
+        <button id="add_button" type="button" aria-label="New chat" title="New chat">
+          <svg class="icon" aria-hidden="true"><use href="./icons.svg#plus"/></svg>
+          <svg class="icon" aria-hidden="true"><use id="add_icon" href="./icons.svg#chat"/></svg>
+        </button>
+      </div>
+      <form id="model_repo_form" hidden>
+        <label for="model_repo">Hugging Face repo</label>
+        <input id="model_repo" name="repo" placeholder="owner/model" required maxlength="240" spellcheck="false" autocapitalize="none" autocomplete="off">
+        <div id="model_variants" hidden>
+          <label for="model_variant">Quantization</label>
+          <select id="model_variant" aria-describedby="model_variant_file"></select>
+          <p id="model_variant_file" class="muted"></p>
+        </div>
+        <button id="add_model" type="submit">Add model</button>
+        <span id="model_lookup_spinner" aria-hidden="true" hidden></span>
+        <p id="model_repo_status" class="muted" role="status"></p>
+      </form>
+      <ul id="items"></ul>
+    </aside>
+    <main>
+      <section id="chat_view">
+        <div id="transcript" tabindex="0">
+          <section id="empty">
+            <svg class="icon" aria-hidden="true"><use href="./icons.svg#chat"/></svg>
+            <h2>Start a conversation</h2>
+            <p id="empty_hint">Download a model, then type a message below.</p>
+          </section>
+          <div id="transcript_content">
+            <div id="messages"></div>
+            <section id="model_loading" hidden aria-labelledby="model_loading_title">
+              <div class="loading-card">
+                <strong id="model_loading_title" role="status"></strong>
+                <progress id="model_loading_progress" aria-label="Model loading progress"></progress>
+                <p id="model_loading_detail" class="muted"></p>
+              </div>
+            </section>
+          </div>
+        </div>
+        <form id="composer">
+          <label class="sr-only" for="message">Message</label>
+          <textarea id="message" rows="3" placeholder="Type a message…"></textarea>
+          <button id="send" type="submit" aria-label="Send" title="Send"><svg class="icon" aria-hidden="true"><use href="./icons.svg#send"/></svg></button>
+          <button id="stop" type="button" aria-label="Stop generation" title="Stop generation" hidden disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#stop"/></svg></button>
+        </form>
+      </section>
+      <section id="prompt_view" hidden>
+        <div class="view-heading"><button id="prompt_folders" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="false">☰</button><h1 id="prompt_title">default.md</h1></div>
+        <form id="prompt_editor">
+          <label for="prompt_name">Filename</label>
+          <input id="prompt_name" required maxlength="70">
+          <label for="prompt_body">System prompt</label>
+          <textarea id="prompt_body" spellcheck="false" required></textarea>
+          <small id="prompt_note" class="muted"></small>
+          <div><button type="submit" id="save_prompt">Save prompt</button> <button type="button" id="delete_prompt">Delete prompt</button></div>
+        </form>
+      </section>
+      <section id="analytics_view" hidden>
+        <div class="view-heading"><h1>Analytics</h1><button id="refresh_analytics" type="button">Refresh</button></div>
+        <div id="analytics_content">
+          <section class="analytics-section" aria-labelledby="storage_title">
+            <h2 id="storage_title">Browser storage</h2>
+            <div class="storage-summary">
+              <div id="storage_chart" aria-hidden="true"></div>
+              <div>
+                <p id="storage_usage" class="storage-usage"></p>
+                <dl id="storage_legend"></dl>
+                <p id="storage_note" class="muted">Usage and quota are estimates for this site.</p>
+              </div>
+            </div>
+          </section>
+          <section class="analytics-section" aria-labelledby="models_title">
+            <h2 id="models_title">Stored chat models</h2>
+            <ul id="stored_models"></ul>
+            <p id="stored_models_empty" class="muted">No chat models are stored.</p>
+          </section>
+          <section class="analytics-section" aria-labelledby="workspace_title">
+            <h2 id="workspace_title">Local workspace</h2>
+            <dl id="workspace_metrics"></dl>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="chat_menu" class="menu" hidden>
+    <button data-action="export">Export ZIP</button>
+    <button data-action="rename">Rename</button>
+    <button data-action="bookmark">Bookmark</button>
+    <button data-action="delete">Delete</button>
+  </div>
+
+  <dialog id="settings">
+    <form id="settings_form">
+      <h2>Chat settings</h2>
+      <label>System prompt <select name="prompt_id"></select></label>
+      <label>Temperature <input name="temperature" type="number" min="0" max="2" step="0.05" required></label>
+      <label>Top P <input name="top_p" type="number" min="0.05" max="1" step="0.05" required></label>
+      <label>Top K <input name="top_k" type="number" min="0" max="200" step="1" required></label>
+      <label>Max response tokens <input name="max_tokens" type="number" min="32" max="2048" step="1" required></label>
+      <label class="checkbox"><input name="tools" type="checkbox" aria-describedby="tool_capability"> Allow shell and Python tools</label>
+      <p id="tool_capability" class="muted" hidden></p>
+      <div class="dialog-actions"><button type="button" id="close_settings">Cancel</button><button type="submit">Save settings</button></div>
+    </form>
+  </dialog>
+  <dialog id="download_warning" aria-labelledby="download_warning_title" aria-describedby="download_warning_model download_warning_reasons">
+    <form method="dialog">
+      <h2 id="download_warning_title">Are you sure?</h2>
+      <p id="download_warning_model"></p>
+      <ul id="download_warning_reasons"></ul>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="download">Download anyway</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="reply_issue" aria-labelledby="reply_issue_title" aria-describedby="reply_issue_detail">
+    <form method="dialog">
+      <h2 id="reply_issue_title">Reply details</h2>
+      <p id="reply_issue_detail"></p>
+      <div class="dialog-actions"><button autofocus>Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="attachment_view" aria-labelledby="attachment_title">
+    <form method="dialog">
+      <h2 id="attachment_title"></h2>
+      <img id="attachment_image" alt="" hidden>
+      <pre id="attachment_content"></pre>
+      <div class="dialog-actions"><button autofocus>Close</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

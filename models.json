@@ -1,0 +1,51 @@
+{
+  "default_model": "gemma-4-e4b",
+  "models": [
+    {
+      "id": "gemma-4-e4b",
+      "label": "Gemma 4 E4B",
+      "group": "Chat and coding",
+      "repo": "unsloth/gemma-4-E4B-it-GGUF",
+      "revision": "bfc15c382204943c3a8fff0c750b94ae2364d7a3",
+      "file": "gemma-4-E4B-it-Q4_0.gguf",
+      "bytes": 4836002944,
+      "kv_cache": [{ "bytes_per_token": 16384 }, { "bytes_per_token": 40960, "slots": 768 }],
+      "minimum_gpu_buffer_bytes": 335544320,
+      "tools": false,
+      "tools_note": "Gemma 4 uses a tool-call format that this version of Kiln cannot parse."
+    },
+    {
+      "id": "qwen3-4b",
+      "label": "Qwen3 4B Instruct",
+      "group": "Chat and coding",
+      "repo": "lmstudio-community/Qwen3-4B-Instruct-2507-GGUF",
+      "revision": "4edb920b6f14e3b9284d4502a6485103d72cde05",
+      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "bytes": 2497280448,
+      "kv_cache": [{ "bytes_per_token": 147456 }],
+      "minimum_gpu_buffer_bytes": 194478080,
+      "tools": true
+    },
+    {
+      "id": "smollm2",
+      "label": "SmolLM2 · 135M",
+      "group": "Testing",
+      "repo": "bartowski/SmolLM2-135M-Instruct-GGUF",
+      "file": "SmolLM2-135M-Instruct-Q8_0.gguf",
+      "bytes": 144811360,
+      "kv_cache": [{ "bytes_per_token": 23040 }],
+      "legacy_cache_url": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf"
+    },
+    {
+      "id": "qwen-coder",
+      "label": "Qwen2.5 Coder · 0.5B",
+      "group": "Testing",
+      "repo": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+      "file": "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+      "bytes": 491400064,
+      "kv_cache": [{ "bytes_per_token": 12288 }],
+      "tools": true,
+      "legacy_cache_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-0.5b-instruct-q4_k_m.gguf"
+    }
+  ]
+}

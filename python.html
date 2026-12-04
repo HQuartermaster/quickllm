@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>QuickLLM Python sandbox</title>
+</head>
+<body>
+<script>
+  /*
+      quickLLM - Quick local LLM inference via a web-browser
+      (C) Quartermaster, 2026
+
+      python.html
+      Isolated bridge between the app and the disposable Python worker.
+  */
+  window.addEventListener("message", ({ data, ports, source }) => {
+    if (source !== window.parent || !ports[0]) return;
+    const port = ports[0];
+    const url = URL.createObjectURL(new Blob([data.worker_source], { type: "text/javascript" }));
+    try {
+      const worker = new Worker(url);
+      worker.onmessage = ({ data: result }) => { port.postMessage(result); worker.terminate(); };
+      worker.onerror = ({ message }) => { port.postMessage({ error: message || "Python worker failed." }); worker.terminate(); };
+      worker.postMessage({ assets: data.assets, code: data.code, files: data.files });
+    } catch (error) {
+      port.postMessage({ error: error.message });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, { once: true });
+</script>
+</body>
+</html>
