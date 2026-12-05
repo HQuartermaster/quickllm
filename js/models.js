@@ -383,7 +383,7 @@ function toolDefinitions(chat_id, signal, on_tool) {
       const call = { name, args, state: "running" };
       on_tool?.(call);
       try {
-        const result = await execute(args);
+        const result = await execute(args, call);
         call.state = "complete";
         return result;
       } catch (error) {
@@ -412,18 +412,36 @@ function toolDefinitions(chat_id, signal, on_tool) {
           additionalProperties: false,
         },
       },
-      execute: track("shell", (args) => runShell(chat_id, args, signal)),
+      execute: track("shell", async (args, call) => {
+        const { text, file, removed_file } = await runShell(chat_id, args, signal);
+        if (file) call.output_files = [file];
+        if (removed_file) call.removed_file = removed_file;
+        return text;
+      }),
     },
     {
       type: "function",
       function: {
         name: "python",
-        description: "Run Python 3 in a fresh sandbox with a snapshot of the chat files. Use print() to return a result. Changes made by Python are temporary.",
+        description: "Run Python 3 with NumPy, Matplotlib, and pandas in a fresh sandbox. Use print() for text and matplotlib.pyplot.show() for plots. Write files to paths relative to the current directory to attach them to the reply. Python's working directory is temporary.",
         parameters: {
           type: "object", properties: { code: { type: "string" } }, required: ["code"], additionalProperties: false,
         },
       },
-      execute: track("python", ({ code }) => runPythonTool(chat_id, code, signal)),
+      execute: track("python", async ({ code }, call) => {
+        const { result, plots, files } = await runPythonTool(chat_id, code, signal);
+        const summary = [];
+        if (plots.length) {
+          call.plots = plots;
+          summary.push(plots.length === 1 ? "Displayed 1 plot in the chat." : "Displayed " + plots.length + " plots in the chat.");
+        }
+        if (files.length) {
+          call.output_files = files;
+          summary.push("Attached files: " + files.map((file) => file.path).join(", "));
+        }
+        if (result !== "(no output)" || !summary.length) summary.push(result);
+        return summary.join("\n");
+      }),
     },
   ];
 }

@@ -10,8 +10,10 @@ import { readOne, updateDirectory } from "./storage.js";
 
 const MAX_FILES = 250;
 const MAX_FILE_SIZE = 128_000;
-const PYODIDE_BASE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
-const PYODIDE_FILES = ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json", "python_stdlib.zip"];
+const PYTHON_OUTPUT_LIMITS = { count: 20, bytes: 10 * 1024 * 1024 };
+const PYODIDE_BASE = new URL("../vendor/pyodide/0.27.7/", import.meta.url);
+const PYODIDE_FILES = ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip"];
+const PYODIDE_PACKAGES = ["numpy", "matplotlib", "pandas"];
 let python_assets;
 
 function normalizePath(value) {
@@ -44,11 +46,11 @@ function applyShellCommand(entries, args) {
     if (target && entries.get(target) !== null) throw new Error("Directory not found: " + target);
     const result = [...entries.keys()].filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
       .map((key) => key.slice(prefix.length) + (entries.get(key) === null ? "/" : "")).sort().join("\n") || "(empty)";
-    return { result, changed: false };
+    return { result: { text: result }, changed: false };
   }
   if (command === "cat") {
     if (typeof entries.get(target) !== "string") throw new Error("File not found: " + target);
-    return { result: entries.get(target).slice(0, 12_000), changed: false };
+    return { result: { text: entries.get(target).slice(0, 12_000) }, changed: false };
   }
   if (!target) throw new Error("Choose a file or directory inside the chat directory.");
   const slash = target.lastIndexOf("/");
@@ -67,24 +69,43 @@ function applyShellCommand(entries, args) {
     entries.set(target, next);
   } else throw new Error("Unknown shell command: " + command);
   if (entries.size > MAX_FILES) throw new Error("The chat directory is full.");
-  return { result: command + ": " + target, changed: true };
+  const result = { text: command + ": " + target };
+  if (command === "write" || command === "append") result.file = { path: target, blob: new Blob([entries.get(target)]) };
+  if (command === "rm") result.removed_file = target;
+  return { result, changed: true };
 }
 
-async function loadAsset(url) {
-  const cache = await caches.open("quickllm-python-v1");
-  const hit = await cache.match(url);
-  if (hit) return hit;
-  const response = await fetch(url);
+async function fetchPythonAsset(url, options) {
+  const response = await fetch(url, options);
   if (!response.ok) throw new Error("Python runtime asset returned HTTP " + response.status + ".");
-  await cache.put(url, response.clone());
   return response;
 }
 
+async function loadPythonAssets() {
+  const [worker_source, bridge, lockfile] = await Promise.all([
+    fetchPythonAsset(new URL("./python-worker.js", import.meta.url), { cache: "no-cache" }).then((response) => response.text()),
+    fetchPythonAsset(new URL("../python.html", import.meta.url), { cache: "no-cache" }).then((response) => response.text()),
+    fetchPythonAsset(new URL("pyodide-lock.json", PYODIDE_BASE)),
+  ]);
+  const { packages } = await lockfile.clone().json();
+  // Follow the pinned distribution's dependencies before entering the isolated worker.
+  const required = new Set(PYODIDE_PACKAGES);
+  const files = new Set(PYODIDE_FILES);
+  for (const name of required) {
+    const entry = packages?.[name];
+    if (!entry) throw new Error("Python package is absent from the Pyodide lockfile: " + name);
+    files.add(entry.file_name);
+    for (const dependency of entry.depends) required.add(dependency);
+  }
+  const assets = await Promise.all([
+    lockfile.blob().then((blob) => ["pyodide-lock.json", blob]),
+    ...Array.from(files, async (name) => [name, await (await fetchPythonAsset(new URL(name, PYODIDE_BASE))).blob()]),
+  ]);
+  return { worker_source, bridge, assets };
+}
+
 function getPythonAssets() {
-  python_assets ??= Promise.all([
-    loadAsset(new URL("./python-worker.js", import.meta.url)).then((response) => response.text()),
-    Promise.all(PYODIDE_FILES.map(async (name) => [name, await (await loadAsset(PYODIDE_BASE + name)).blob()])),
-  ]).catch((error) => {
+  python_assets ??= loadPythonAssets().catch((error) => {
     python_assets = undefined;
     throw error;
   });
@@ -99,7 +120,7 @@ function getPythonAssets() {
 export async function runPythonTool(chat_id, code, signal) {
   if (typeof code !== "string" || code.length > 30_000) throw new Error("Python code exceeds the input limit.");
   signal.throwIfAborted();
-  const [directory, [worker_source, assets]] = await Promise.all([
+  const [directory, { worker_source, bridge, assets }] = await Promise.all([
     readOne("directories", chat_id), getPythonAssets(),
   ]);
   signal.throwIfAborted();
@@ -107,7 +128,8 @@ export async function runPythonTool(chat_id, code, signal) {
     const frame = document.createElement("iframe");
     frame.hidden = true;
     frame.setAttribute("sandbox", "allow-scripts");
-    frame.src = new URL("../python.html", import.meta.url);
+    // Fetch the bridge through the app cache before creating the opaque frame.
+    frame.srcdoc = bridge;
     const channel = new MessageChannel();
     const timeout = setTimeout(() => finish(reject, new Error("Python exceeded the 20-second runtime limit.")), 20_000);
 
@@ -125,11 +147,27 @@ export async function runPythonTool(chat_id, code, signal) {
 
     signal.addEventListener("abort", cancel, { once: true });
     channel.port1.onmessage = ({ data }) => {
-      if (typeof data?.result === "string") finish(resolve, data.result.slice(0, 12_000));
-      else finish(reject, new Error(String(data?.error ?? "Python worker failed.").slice(0, 12_000)));
+      if (typeof data?.result === "string") {
+        const plots = Array.isArray(data.plots) ? data.plots.slice(0, 3).filter((plot) =>
+          typeof plot === "string" && plot.length <= 699_052 && /^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(plot)) : [];
+        const files = [];
+        let bytes = 0;
+        for (const file of Array.isArray(data.output_files) ? data.output_files.slice(0, PYTHON_OUTPUT_LIMITS.count) : []) {
+          if (!(file?.blob instanceof Blob) || bytes + file.blob.size > PYTHON_OUTPUT_LIMITS.bytes) continue;
+          try {
+            if (!file.path || normalizePath(file.path) !== file.path) continue;
+          } catch {
+            continue;
+          }
+          files.push({ path: file.path, blob: file.blob });
+          bytes += file.blob.size;
+        }
+        finish(resolve, { result: data.result.slice(0, 12_000), plots, files });
+      } else finish(reject, new Error(String(data?.error ?? "Python worker failed.").slice(0, 12_000)));
     };
     frame.onload = () => frame.contentWindow.postMessage({
-      worker_source, assets, code, files: Object.entries(directory?.entries ?? {}),
+      worker_source, assets, packages: PYODIDE_PACKAGES, code, files: Object.entries(directory?.entries ?? {}),
+      output_limits: PYTHON_OUTPUT_LIMITS,
     }, "*", [channel.port2]);
     document.body.append(frame);
   });

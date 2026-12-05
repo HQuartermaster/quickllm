@@ -1,0 +1,11 @@
+Pyodide 0.27.7 binaries, lockfile, and wheels are from the upstream distribution.
+https://cdn.jsdelivr.net/pyodide/v0.27.7/full/
+
+Pyodide source and build recipes
+https://github.com/pyodide/pyodide/tree/0.27.7
+
+CPython 3.12.7 source
+https://github.com/python/cpython/tree/v3.12.7
+
+The Pyodide and CPython runtime licenses are in LICENSE.pyodide and
+LICENSE.python. Packages retain the license notices in their wheel archives.

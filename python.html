@@ -22,7 +22,7 @@
       const worker = new Worker(url);
       worker.onmessage = ({ data: result }) => { port.postMessage(result); worker.terminate(); };
       worker.onerror = ({ message }) => { port.postMessage({ error: message || "Python worker failed." }); worker.terminate(); };
-      worker.postMessage({ assets: data.assets, code: data.code, files: data.files });
+      worker.postMessage({ assets: data.assets, packages: data.packages, code: data.code, files: data.files, output_limits: data.output_limits });
     } catch (error) {
       port.postMessage({ error: error.message });
     } finally {

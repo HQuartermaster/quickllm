@@ -44,7 +44,7 @@ function makeAction(label, action) {
   return button;
 }
 
-function saveFile(blob, filename) {
+export function saveFile(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -101,7 +101,7 @@ function viewFile(name, content, image_url) {
   dialog.showModal();
 }
 
-function showImage(image, url, name, notify) {
+export function showImage(image, url, name, notify) {
   image.src = url;
   image.loading = "lazy";
   image.decoding = "async";

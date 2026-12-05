@@ -10,6 +10,19 @@ const DEFAULT_SETTINGS = Object.freeze({
   prompt_id: "default", temperature: 0.65, top_p: 0.9, top_k: 40, max_tokens: 512, tools: true,
 });
 export { DEFAULT_SETTINGS };
+export const GENERATION_FIELDS = ["temperature", "top_p", "top_k", "max_tokens"];
+
+export function resolveChatSettings(saved = {}, model) {
+  // Older chats stored the shared defaults alongside any manual overrides.
+  const overrides = saved.generation ?? Object.fromEntries(GENERATION_FIELDS
+    .filter((key) => Number.isFinite(saved[key]) && saved[key] !== DEFAULT_SETTINGS[key])
+    .map((key) => [key, saved[key]]));
+  return {
+    ...DEFAULT_SETTINGS, ...model?.generation_defaults, ...overrides,
+    prompt_id: saved.prompt_id ?? DEFAULT_SETTINGS.prompt_id,
+    tools: saved.tools ?? DEFAULT_SETTINGS.tools,
+  };
+}
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -120,11 +133,11 @@ export function newChat(model_id) {
   return {
     version: 1, id, title: "New chat", title_source: "initial", bookmarked: false,
     created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    model_id, device: "webgpu", settings: { ...DEFAULT_SETTINGS }, messages: [],
+    model_id, device: "webgpu", settings: { prompt_id: DEFAULT_SETTINGS.prompt_id, tools: DEFAULT_SETTINGS.tools, generation: {} }, messages: [],
   };
 }
 
-export function appendMessage(chat_id, role, markdown, state = "complete", model_id, detail, tool_calls, reply_metrics) {
+export function appendMessage(chat_id, role, markdown, state = "complete", model_id, detail, tool_calls, reply_metrics, output_files) {
   const id = crypto.randomUUID();
   const entry = { id, role, path: "messages/" + id + ".md", state, created_at: new Date().toISOString() };
   if (role === "assistant" && model_id) entry.model_id = model_id;
@@ -144,9 +157,11 @@ export function appendMessage(chat_id, role, markdown, state = "complete", model
       chat.messages.push(entry);
       chat.updated_at = entry.created_at;
       chats.put(chat);
-      messages.put({ id, markdown });
+      const body = { id, markdown };
+      if (role === "assistant" && output_files?.length) body.output_files = output_files;
+      messages.put(body);
     };
-  });
+  }).then(() => id);
 }
 
 /*
@@ -175,9 +190,10 @@ export function deleteChat(chat_id) {
 }
 
 export async function getMessages(chat) {
-  return Promise.all(chat.messages.map(async (entry) => ({
-    ...entry, markdown: (await readOne("messages", entry.id))?.markdown ?? "",
-  })));
+  return Promise.all(chat.messages.map(async (entry) => {
+    const body = await readOne("messages", entry.id);
+    return { ...entry, markdown: body?.markdown ?? "", output_files: body?.output_files };
+  }));
 }
 
 export function readChatExport(chat_id) {

@@ -7,10 +7,11 @@
 */
 
 import {
-  appendMessage, deleteChat, getMessages, newChat, putRecord, readAll, readChatExport,
-  readOne, removePrompt, updateChat,
+  appendMessage, deleteChat, GENERATION_FIELDS, getMessages, newChat, putRecord, readAll, readChatExport,
+  readOne, removePrompt, resolveChatSettings, updateChat,
 } from "./storage.js";
-import { renderMarkdown } from "./markdown.js";
+import { renderMarkdown, saveFile, showImage } from "./markdown.js";
+import { splitThinking } from "./thinking.js";
 import { readAnalytics, renderAnalytics } from "./analytics.js";
 import { animateReply } from "./reply-animation.js";
 import { animateTranscript } from "./transcript-scroll.js";
@@ -503,18 +504,60 @@ function makeReplyMarker(state, detail) {
   return rail;
 }
 
-function makeMessage(role, markdown, state, model_id, detail) {
+function openThinking(row) {
+  return new Set([...row.querySelectorAll(".thinking-block[open]")].map((block) => block.dataset.part));
+}
+
+function renderAssistantBody(body, markdown, streaming, open_thinking) {
+  const parts = splitThinking(markdown, streaming);
+  if (!streaming && !parts.some((part) => part.thinking)) {
+    renderMarkdown(body, parts[0]?.text ?? "", workspace_files, status);
+    return parts.length > 0;
+  }
+  for (const [index, part] of parts.entries()) {
+    const tag = part.thinking ? "details" : "div";
+    let section = body.children[index];
+    if (section?.localName !== tag) {
+      const next = document.createElement(tag);
+      if (section) section.replaceWith(next);
+      else body.append(next);
+      section = next;
+      if (part.thinking) {
+        section.className = "thinking-block";
+        section.dataset.part = String(index);
+        section.open = open_thinking?.has(section.dataset.part) ?? false;
+        const summary = document.createElement("summary");
+        const label = document.createElement("span");
+        label.textContent = "Thinking...";
+        summary.append(icon("chevron"), label);
+        section.append(summary, document.createElement("pre"));
+      } else section.className = "markdown";
+    }
+    if (part.thinking) {
+      section.dataset.state = part.pending ? "running" : "complete";
+      if (section.lastChild.textContent !== part.text) section.lastChild.textContent = part.text;
+    } else if (streaming) appendStreamingText(section, part.text);
+    else renderMarkdown(section, part.text, workspace_files, status);
+  }
+  while (body.children.length > parts.length) body.lastElementChild.remove();
+  return parts.length > 0;
+}
+
+function makeMessage(role, markdown, state, model_id, detail, reply_id, open_thinking) {
   const article = document.createElement("article");
   article.dataset.role = role;
+  if (reply_id) article.dataset.replyId = reply_id;
   const speaker = document.createElement("strong");
   speaker.className = "speaker";
   const model = getModel(model_id);
   speaker.textContent = role === "user" ? "You" : role === "tool" ? "Tool" : model?.label ?? "Assistant";
   const body = document.createElement("div");
   body.className = "markdown";
-  if (role === "assistant" && state && !markdown.trim()) {
-    body.classList.add("muted");
-    body.textContent = "No reply text.";
+  if (role === "assistant") {
+    if (!renderAssistantBody(body, markdown, false, open_thinking) && state) {
+      body.classList.add("muted");
+      body.textContent = "No reply text.";
+    }
   } else {
     renderMarkdown(body, markdown, workspace_files, status);
   }
@@ -523,10 +566,10 @@ function makeMessage(role, markdown, state, model_id, detail) {
   return article;
 }
 
-function toolRows(call, model_id, open) {
+function toolRows(call, model_id, open, open_thinking) {
   const rows = [];
   if (call.before?.trim()) {
-    const prelude = makeMessage("assistant", call.before, undefined, model_id);
+    const prelude = makeMessage("assistant", call.before, undefined, model_id, undefined, call.id, open_thinking);
     prelude.querySelector(".reply-marker-rail").remove();
     rows.push(prelude);
   }
@@ -537,17 +580,20 @@ function toolRows(call, model_id, open) {
   const summary = document.createElement("summary");
   const label = document.createElement("span");
   label.textContent = "Executing tool call: " + call.trace.name;
-  summary.append(label);
+  summary.append(icon("chevron"), label);
   const command = document.createElement("pre");
   command.textContent = call.trace.name === "python" && typeof call.trace.args?.code === "string"
     ? call.trace.args.code : JSON.stringify(call.trace.args, null, 2);
   details.append(summary, command);
-  updateToolRow(details, call.trace);
-  rows.push(details);
+  const result = document.createElement("div");
+  result.append(details);
+  updateToolRow(result, call.trace);
+  rows.push(result);
   return rows;
 }
 
-function updateToolRow(row, trace) {
+function updateToolRow(result, trace) {
+  const row = result.querySelector(".tool-call");
   if (row.dataset.state === trace.state) return;
   row.dataset.state = trace.state;
   if (trace.detail) {
@@ -555,16 +601,50 @@ function updateToolRow(row, trace) {
     detail.textContent = trace.detail;
     row.append(detail);
   }
+  if (trace.plots?.length) {
+    const plots = document.createElement("div");
+    plots.className = "tool-plots";
+    for (const [index, png] of trace.plots.entries()) {
+      const image = document.createElement("img");
+      image.alt = "Python plot " + (index + 1);
+      plots.append(image);
+      showImage(image, "data:image/png;base64," + png, "plot-" + (index + 1) + ".png", status);
+    }
+    result.append(plots);
+  }
+}
+
+function outputFileCards(files) {
+  const cards = document.createElement("div");
+  cards.className = "output-files";
+  for (const { path, blob } of files) {
+    const filename = path.split("/").at(-1);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "output-file";
+    card.setAttribute("aria-label", "Download " + path + ", " + formatSize(blob.size));
+    const name = document.createElement("strong");
+    name.textContent = path;
+    const size = document.createElement("small");
+    size.textContent = formatSize(blob.size);
+    card.append(name, size, icon("download"));
+    card.onclick = () => saveFile(blob, filename);
+    cards.append(card);
+  }
+  return cards;
 }
 
 function renderMessages() {
   $("empty").hidden = history.length > 0;
   const open_tools = new Set([...$("messages").querySelectorAll(".tool-call[open]")].map((row) => row.dataset.toolId));
+  const open_thinking = new Map([...$("messages").querySelectorAll("[data-reply-id]:has(.thinking-block[open])")]
+    .map((row) => [row.dataset.replyId, openThinking(row)]));
   const rows = history.flatMap((entry) => {
     const model_id = entry.model_id ?? chat.model_id;
     return [
-      ...(entry.tool_calls ?? []).flatMap((call) => toolRows(call, model_id, open_tools.has(call.id))),
-      makeMessage(entry.role, entry.markdown, entry.state ?? "complete", model_id, entry.detail),
+      ...(entry.tool_calls ?? []).flatMap((call) => toolRows(call, model_id, open_tools.has(call.id), open_thinking.get(call.id))),
+      makeMessage(entry.role, entry.markdown, entry.state ?? "complete", model_id, entry.detail, entry.id, open_thinking.get(entry.id)),
+      ...(entry.output_files?.length ? [outputFileCards(entry.output_files)] : []),
     ];
   });
   const last = history.at(-1);
@@ -579,10 +659,10 @@ function renderMessages() {
     rows.push(metrics);
   }
   $("messages").replaceChildren(...rows);
-  renderTurn(open_tools);
+  renderTurn(open_tools, open_thinking);
 }
 
-function renderTurn(open_tools) {
+function renderTurn(open_tools, open_thinking) {
   const turn = generation?.chat_id === chat?.id ? generation : undefined;
   renderModelLoading(turn);
   for (const [index, call] of (turn?.calls ?? []).entries()) {
@@ -591,13 +671,14 @@ function renderTurn(open_tools) {
       updateToolRow(row, call.trace);
       continue;
     }
-    const rows = toolRows(call, turn.model_id, open_tools?.has(call.id));
-    rows.at(-1).dataset.liveTool = index;
     const previous_reply = $("messages").querySelector("[data-live=assistant]");
+    const expanded = previous_reply ? openThinking(previous_reply) : open_thinking?.get(call.id);
+    const rows = toolRows(call, turn.model_id, open_tools?.has(call.id), expanded);
+    rows.at(-1).dataset.liveTool = index;
     previous_reply?.remove();
     $("messages").append(...rows);
   }
-  const row = updateLiveMessage(turn?.display_text, turn?.model_id);
+  const row = updateLiveMessage(turn?.display_text, turn?.model_id, turn?.chat_id, open_thinking?.get(turn?.chat_id));
   if (row) updateReplyProgress(row, turn);
   transcript_scroll.follow();
   renderContext();
@@ -620,16 +701,19 @@ function renderModelLoading(turn) {
   }
 }
 
-function updateLiveMessage(markdown, model_id) {
+function updateLiveMessage(markdown, model_id, reply_id, open_thinking) {
   const messages = $("messages");
   const row = messages.querySelector("[data-live=assistant]");
   if (!markdown) {
     row?.remove();
     return;
   }
-  const live = row ?? makeMessage("assistant", "", undefined, model_id);
+  const live = row ?? makeMessage("assistant", "", undefined, model_id, undefined, reply_id);
   const body = live.querySelector(".markdown");
-  appendStreamingText(body, markdown);
+  if (!renderAssistantBody(body, markdown, true, open_thinking)) {
+    row?.remove();
+    return;
+  }
   if (!row) {
     live.dataset.live = "assistant";
     messages.append(live);
@@ -696,8 +780,9 @@ async function selectChat(id) {
   if (token !== display_version || (view !== "chats" && chat?.id !== id)) return;
   const changed = chat?.id !== id;
   if (changed) $("message").value = "";
-  const model = getModel(next.model_id);
-  chat = !model || model.unavailable_reason ? { ...next, model_id: catalog.default_model } : next;
+  const selected_model = getModel(next.model_id);
+  const model = selected_model && !selected_model.unavailable_reason ? selected_model : getModel(catalog.default_model);
+  chat = { ...next, model_id: model.id, settings: resolveChatSettings(next.settings, model) };
   history = messages;
   workspace_files = directory?.entries ?? {};
   $("chat_title").textContent = chat.title;
@@ -1018,7 +1103,17 @@ async function sendMessage() {
       if (reply) {
         const metrics = elapsed_ms === undefined ? undefined : { elapsed_ms };
         if (metrics && decode_ms > 0) metrics.tokens_per_second = generated_tokens * 1000 / decode_ms;
-        await appendMessage(current.id, "assistant", reply.text, reply.state, model.id, reply.detail, turn.calls, metrics);
+        const files = new Map();
+        const calls = turn.calls.map(({ trace, ...call }) => {
+          const { output_files, removed_file, ...saved_trace } = trace;
+          if (removed_file) files.delete(removed_file);
+          for (const file of output_files ?? []) files.set(file.path, file);
+          return { ...call, trace: saved_trace };
+        });
+        const reply_id = await appendMessage(current.id, "assistant", reply.text, reply.state, model.id,
+          reply.detail, calls, metrics, [...files.values()]);
+        const live = $("messages").querySelector("[data-live=assistant]");
+        if (live?.dataset.replyId === current.id) live.dataset.replyId = reply_id;
         status(reply.state === "complete" ? "Ready." : reply.detail, false);
       }
     } finally {
@@ -1037,7 +1132,7 @@ function openSettings() {
   const fields = $("settings_form").elements;
   fields.prompt_id.replaceChildren();
   for (const entry of prompts) addOption(fields.prompt_id, entry.id, entry.name);
-  for (const name of ["prompt_id", "temperature", "top_p", "top_k", "max_tokens"]) {
+  for (const name of ["prompt_id", ...GENERATION_FIELDS]) {
     fields[name].value = chat.settings[name];
   }
   fields.tools.checked = chat.settings.tools;
@@ -1135,9 +1230,16 @@ function bindEvents() {
   $("close_settings").onclick = () => $("settings").close();
   $("settings_form").onsubmit = action(async (event) => {
     const fields = event.target.elements;
-    const next = { prompt_id: fields.prompt_id.value, tools: fields.tools.checked };
-    for (const name of ["temperature", "top_p", "top_k", "max_tokens"]) next[name] = fields[name].valueAsNumber;
-    await updateChat(settings_chat_id, (entry) => ({ ...entry, settings: next }));
+    const values = GENERATION_FIELDS.map((name) => [name, fields[name].valueAsNumber]);
+    const prompt_id = fields.prompt_id.value;
+    const tools = fields.tools.checked;
+    await updateChat(settings_chat_id, (entry) => {
+      const selected = getModel(entry.model_id);
+      const model = selected && !selected.unavailable_reason ? selected : getModel(catalog.default_model);
+      const defaults = resolveChatSettings(undefined, model);
+      const generation = Object.fromEntries(values.filter(([name, value]) => value !== defaults[name]));
+      return { ...entry, settings: { prompt_id, tools, generation } };
+    });
     $("settings").close();
     await selectChat(settings_chat_id);
     status("Chat settings saved.");
